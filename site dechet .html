@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EcoSort - Tri Intelligent des Déchets</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.11.0/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap');
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 50%, #7e22ce 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        /* Particles d'arrière-plan animés */
+        .particles {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            z-index: 0;
+        }
+
+        .particle {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 50%;
+            animation: float 20s infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0) translateX(0); }
+            25% { transform: translateY(-100px) translateX(50px); }
+            50% { transform: translateY(-50px) translateX(-50px); }
+            75% { transform: translateY(-150px) translateX(100px); }
+        }
+
+        /* Header */
+        header {
+            position: relative;
+            z-index: 10;
+            padding: 30px;
+            text-align: center;
+            color: white;
+        }
+
+        .logo {
+            font-size: 3em;
+            font-weight: 700;
+            margin-bottom: 10px;
+            text-shadow: 0 5px 20px rgba(0,0,0,0.3);
+            background: linear-gradient(45deg, #fff, #a8edea);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .tagline {
+            font-size: 1.2em;
+            font-weight: 300;
+            opacity: 0.9;
+            text-shadow: 0 2px 10px rgba(0,0,0,0.2);
+        }
+
+        /* Container principal */
+        .main-container {
+            position: relative;
+            z-index: 10;
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(20px);
+            border-radius: 30px;
+            box-shadow: 0 30px 80px rgba(0,0,0,0.4);
+            padding: 50px;
+            max-width: 800px;
+            width: 100%;
+            animation: slideUp 0.8s ease-out;
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(50px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .card-header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .card-title {
+            font-size: 2em;
+            font-weight: 700;
+            color: #1e3c72;
+            margin-bottom: 10px;
+        }
+
+        .card-subtitle {
+            font-size: 1.1em;
+            color: #666;
+            font-weight: 300;
+        }
+
+        /* Zone webcam */
+        .webcam-wrapper {
+            position: relative;
+            border-radius: 20px;
+            overflow: hidden;
+            margin-bottom: 30px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            box-shadow: 0 15px 40px rgba(102, 126, 234, 0.3);
+            display: none;
+        }
+
+        .webcam-wrapper.active {
+            display: block;
+        }
+
+        #webcam {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        .webcam-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0,0,0,0.5);
+            backdrop-filter: blur(5px);
+        }
+
+        .webcam-placeholder {
+            text-align: center;
+            color: white;
+        }
+
+        .webcam-placeholder-icon {
+            font-size: 5em;
+            margin-bottom: 20px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.1); opacity: 0.8; }
+        }
+
+        /* Contrôles */
+        .controls {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-bottom: 30px;
+        }
+
+        .btn {
+            padding: 16px 35px;
+            border: none;
+            border-radius: 50px;
+            font-size: 1.1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-family: 'Poppins', sans-serif;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.2);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 30px rgba(102, 126, 234, 0.5);
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            color: white;
+            font-size: 1.3em;
+            padding: 20px 45px;
+        }
+
+        .btn-success:hover {
+            transform: translateY(-3px) scale(1.05);
+            box-shadow: 0 10px 40px rgba(56, 239, 125, 0.5);
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, #ee0979 0%, #ff6a00 100%);
+            color: white;
+        }
+
+        .btn-danger:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 30px rgba(238, 9, 121, 0.5);
+        }
+
+        .btn-secondary {
+            background: linear-gradient(135deg, #434343 0%, #000000 100%);
+            color: white;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        #fileInput {
+            display: none;
+        }
+
+        /* Prédiction en direct */
+        .live-prediction {
+            background: linear-gradient(135deg, rgba(17, 153, 142, 0.9) 0%, rgba(56, 239, 125, 0.9) 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 15px;
+            margin-bottom: 20px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(56, 239, 125, 0.3);
+            display: none;
+            animation: slideIn 0.5s;
+        }
+
+        .live-prediction.active {
+            display: block;
+        }
+
+        .live-prediction-title {
+            font-size: 0.9em;
+            opacity: 0.9;
+            margin-bottom: 5px;
+            font-weight: 300;
+        }
+
+        .live-prediction-result {
+            font-size: 1.5em;
+            font-weight: 700;
+        }
+
+        /* Résultat final */
+        .result {
+            margin-top: 30px;
+            padding: 40px;
+            border-radius: 20px;
+            display: none;
+            text-align: center;
+            animation: slideIn 0.5s;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .result::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%);
+            animation: shimmer 3s infinite;
+        }
+
+        @keyframes shimmer {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .result.jaune {
+            background: linear-gradient(135deg, #f6d365 0%, #fda085 100%);
+            box-shadow: 0 15px 50px rgba(253, 160, 133, 0.5);
+        }
+
+        .result.noir {
+            background: linear-gradient(135deg, #232526 0%, #414345 100%);
+            color: white;
+            box-shadow: 0 15px 50px rgba(35, 37, 38, 0.5);
+        }
+
+        .result.verre {
+            background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
+            box-shadow: 0 15px 50px rgba(168, 237, 234, 0.5);
+        }
+
+        .result-content {
+            position: relative;
+            z-index: 1;
+        }
+
+        .result-icon {
+            font-size: 6em;
+            margin-bottom: 20px;
+            animation: bounce 1s;
+        }
+
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-20px); }
+        }
+
+        .result-title {
+            font-size: 2.5em;
+            font-weight: 700;
+            margin-bottom: 15px;
+        }
+
+        .result-confidence {
+            font-size: 1.3em;
+            opacity: 0.9;
+            font-weight: 300;
+        }
+
+        /* Loading */
+        .loading {
+            display: none;
+            text-align: center;
+            margin: 30px 0;
+        }
+
+        .spinner {
+            border: 5px solid #f3f3f3;
+            border-top: 5px solid #667eea;
+            border-radius: 50%;
+            width: 60px;
+            height: 60px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .loading-text {
+            font-size: 1.1em;
+            color: #666;
+            font-weight: 300;
+        }
+
+        /* Status et erreurs */
+        .status {
+            background: linear-gradient(135deg, #d4fc79 0%, #96e6a1 100%);
+            color: #155724;
+            padding: 15px;
+            border-radius: 15px;
+            margin-bottom: 25px;
+            text-align: center;
+            font-weight: 600;
+            display: none;
+            animation: slideIn 0.5s;
+        }
+
+        .error {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+            padding: 15px;
+            border-radius: 15px;
+            margin-top: 20px;
+            text-align: center;
+            font-weight: 600;
+            display: none;
+            animation: slideIn 0.5s;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        /* Footer */
+        footer {
+            position: relative;
+            z-index: 10;
+            text-align: center;
+            padding: 30px;
+            color: white;
+            font-weight: 300;
+            opacity: 0.8;
+        }
+
+        footer a {
+            color: #a8edea;
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .logo {
+                font-size: 2em;
+            }
+
+            .card {
+                padding: 30px 20px;
+            }
+
+            .card-title {
+                font-size: 1.5em;
+            }
+
+            .btn {
+                padding: 14px 25px;
+                font-size: 1em;
+            }
+
+            .btn-success {
+                font-size: 1.1em;
+                padding: 16px 35px;
+            }
+
+            .result-icon {
+                font-size: 4em;
+            }
+
+            .result-title {
+                font-size: 2em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Particules animées -->
+    <div class="particles" id="particles"></div>
+
+    <!-- Header -->
+    <header>
+        <div class="logo">♻️ EcoSort</div>
+        <div class="tagline">Intelligence Artificielle pour un Tri Responsable</div>
+    </header>
+
+    <!-- Contenu principal -->
+    <div class="main-container">
+        <div class="card">
+            <div class="card-header">
+                <h1 class="card-title">Identifie ta Poubelle</h1>
+                <p class="card-subtitle">Utilise ta caméra ou charge une image pour savoir où jeter ton déchet</p>
+            </div>
+
+            <div class="status" id="status">
+                ✅ Modèle IA chargé avec succès !
+            </div>
+
+            <!-- Zone webcam -->
+            <div class="webcam-wrapper" id="webcamContainer">
+                <video id="webcam" autoplay playsinline></video>
+            </div>
+
+            <!-- Prédiction en direct -->
+            <div class="live-prediction" id="livePrediction">
+                <div class="live-prediction-title">Détection en temps réel</div>
+                <div class="live-prediction-result" id="liveResult">--</div>
+            </div>
+
+            <!-- Contrôles -->
+            <div class="controls">
+                <button class="btn btn-primary" id="startBtn" onclick="startWebcam()">
+                    📹 Caméra
+                </button>
+                <button class="btn btn-danger" id="stopBtn" onclick="stopWebcam()" style="display: none;">
+                    ⏹️ Arrêter
+                </button>
+                <button class="btn btn-success" id="captureBtn" onclick="captureAndAnalyze()" style="display: none;">
+                    📸 Analyser
+                </button>
+                <label for="fileInput" class="btn btn-secondary">
+                    📁 Image
+                </label>
+                <input type="file" id="fileInput" accept="image/*" onchange="handleFileUpload(event)">
+            </div>
+
+            <!-- Loading -->
+            <div class="loading" id="loading">
+                <div class="spinner"></div>
+                <p class="loading-text">Analyse en cours...</p>
+            </div>
+
+            <!-- Erreur -->
+            <div class="error" id="error"></div>
+
+            <!-- Résultat -->
+            <div class="result" id="result">
+                <div class="result-content">
+                    <div class="result-icon" id="resultIcon"></div>
+                    <div class="result-title" id="resultTitle"></div>
+                    <div class="result-confidence" id="resultConfidence"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer>
+        <p>Propulsé par <a href="https://teachablemachine.withgoogle.com/" target="_blank">Teachable Machine</a> & TensorFlow.js</p>
+    </footer>
+
+    <script>
+        // Créer les particules animées
+        function createParticles() {
+            const particles = document.getElementById('particles');
+            for (let i = 0; i < 20; i++) {
+                const particle = document.createElement('div');
+                particle.className = 'particle';
+                particle.style.width = Math.random() * 100 + 50 + 'px';
+                particle.style.height = particle.style.width;
+                particle.style.left = Math.random() * 100 + '%';
+                particle.style.top = Math.random() * 100 + '%';
+                particle.style.animationDelay = Math.random() * 20 + 's';
+                particle.style.animationDuration = (Math.random() * 20 + 20) + 's';
+                particles.appendChild(particle);
+            }
+        }
+        createParticles();
+
+        // URL du modèle Teachable Machine
+        const MODEL_URL = "https://teachablemachine.withgoogle.com/models/ninNxEI-BB/";
+        
+        let model;
+        let webcam;
+        let isPredicting = false;
+        const error = document.getElementById('error');
+        const status = document.getElementById('status');
+        const loading = document.getElementById('loading');
+        const result = document.getElementById('result');
+
+        // Configuration des poubelles
+        const poubelles = {
+            'jaune': { icon: '🟡', title: 'Poubelle Jaune', subtitle: 'Recyclage', class: 'jaune' },
+            'noir': { icon: '⚫', title: 'Poubelle Noire', subtitle: 'Ordures Ménagères', class: 'noir' },
+            'noire': { icon: '⚫', title: 'Poubelle Noire', subtitle: 'Ordures Ménagères', class: 'noir' },
+            'verre': { icon: '🟢', title: 'Poubelle Verre', subtitle: 'Recyclage Verre', class: 'verre' },
+            'recyclable': { icon: '🟡', title: 'Poubelle Jaune', subtitle: 'Recyclage', class: 'jaune' },
+            'ordures': { icon: '⚫', title: 'Poubelle Noire', subtitle: 'Ordures Ménagères', class: 'noir' }
+        };
+
+        // Charger le modèle
+        async function loadModel() {
+            try {
+                loading.style.display = 'block';
+                
+                // Vérifier la connexion internet
+                if (!navigator.onLine) {
+                    throw new Error("Pas de connexion internet");
+                }
+                
+                // Essayer de charger le modèle avec un timeout
+                const modelURL = MODEL_URL + "model.json";
+                const metadataURL = MODEL_URL + "metadata.json";
+                
+                console.log("Chargement du modèle depuis:", modelURL);
+                
+                model = await Promise.race([
+                    tmImage.load(modelURL, metadataURL),
+                    new Promise((_, reject) => 
+                        setTimeout(() => reject(new Error("Timeout - Le chargement prend trop de temps")), 30000)
+                    )
+                ]);
+                
+                console.log("Modèle chargé avec succès!");
+                status.style.display = 'block';
+                loading.style.display = 'none';
+            } catch (e) {
+                console.error("Erreur de chargement:", e);
+                let errorMsg = "❌ Erreur de chargement du modèle. ";
+                
+                if (e.message.includes("Failed to fetch")) {
+                    errorMsg += "Vérifie ta connexion internet ou ouvre le fichier via un serveur local (pas en file://).";
+                } else if (e.message.includes("Timeout")) {
+                    errorMsg += "Le chargement prend trop de temps. Recharge la page.";
+                } else {
+                    errorMsg += e.message;
+                }
+                
+                error.textContent = errorMsg;
+                error.style.display = 'block';
+                loading.style.display = 'none';
+            }
+        }
+
+        // Démarrer la webcam
+        async function startWebcam() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: 'environment', width: 1280, height: 720 } 
+                });
+                const video = document.getElementById('webcam');
+                video.srcObject = stream;
+                webcam = video;
+                
+                document.getElementById('webcamContainer').classList.add('active');
+                document.getElementById('startBtn').style.display = 'none';
+                document.getElementById('stopBtn').style.display = 'flex';
+                document.getElementById('captureBtn').style.display = 'flex';
+                
+                error.style.display = 'none';
+                result.style.display = 'none';
+                
+                startLivePrediction();
+            } catch (e) {
+                error.textContent = "❌ Impossible d'accéder à la caméra. Vérifie les permissions.";
+                error.style.display = 'block';
+            }
+        }
+
+        // Arrêter la webcam
+        function stopWebcam() {
+            if (webcam && webcam.srcObject) {
+                webcam.srcObject.getTracks().forEach(track => track.stop());
+                document.getElementById('webcamContainer').classList.remove('active');
+                document.getElementById('startBtn').style.display = 'flex';
+                document.getElementById('stopBtn').style.display = 'none';
+                document.getElementById('captureBtn').style.display = 'none';
+                document.getElementById('livePrediction').classList.remove('active');
+                isPredicting = false;
+            }
+        }
+
+        // Prédiction en temps réel
+        async function startLivePrediction() {
+            isPredicting = true;
+            document.getElementById('livePrediction').classList.add('active');
+            
+            async function predict() {
+                if (!isPredicting || !webcam) return;
+                
+                const predictions = await model.predict(webcam);
+                let maxPrediction = predictions[0];
+                for (let i = 1; i < predictions.length; i++) {
+                    if (predictions[i].probability > maxPrediction.probability) {
+                        maxPrediction = predictions[i];
+                    }
+                }
+                
+                const config = poubelles[maxPrediction.className.toLowerCase()] || {};
+                const confidence = (maxPrediction.probability * 100).toFixed(0);
+                
+                document.getElementById('liveResult').innerHTML = `
+                    ${config.icon || '❓'} <strong>${config.title || maxPrediction.className}</strong> (${confidence}%)
+                `;
+                
+                requestAnimationFrame(predict);
+            }
+            
+            predict();
+        }
+
+        // Capturer et analyser
+        async function captureAndAnalyze() {
+            if (!model || !webcam) return;
+            
+            loading.style.display = 'block';
+            result.style.display = 'none';
+            
+            try {
+                const predictions = await model.predict(webcam);
+                let maxPrediction = predictions[0];
+                for (let i = 1; i < predictions.length; i++) {
+                    if (predictions[i].probability > maxPrediction.probability) {
+                        maxPrediction = predictions[i];
+                    }
+                }
+                
+                displayResult(maxPrediction);
+            } catch (e) {
+                error.textContent = "❌ Erreur d'analyse : " + e.message;
+                error.style.display = 'block';
+            }
+            
+            loading.style.display = 'none';
+        }
+
+        // Upload de fichier
+        async function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            loading.style.display = 'block';
+            result.style.display = 'none';
+            error.style.display = 'none';
+            
+            const img = new Image();
+            img.onload = async () => {
+                try {
+                    const predictions = await model.predict(img);
+                    let maxPrediction = predictions[0];
+                    for (let i = 1; i < predictions.length; i++) {
+                        if (predictions[i].probability > maxPrediction.probability) {
+                            maxPrediction = predictions[i];
+                        }
+                    }
+                    displayResult(maxPrediction);
+                } catch (e) {
+                    error.textContent = "❌ Erreur d'analyse : " + e.message;
+                    error.style.display = 'block';
+                }
+                loading.style.display = 'none';
+            };
+            img.src = URL.createObjectURL(file);
+        }
+
+        // Afficher le résultat
+        function displayResult(prediction) {
+            const className = prediction.className.toLowerCase();
+            const confidence = (prediction.probability * 100).toFixed(1);
+
+            let poubelleConfig = poubelles[className] || {
+                icon: '❓',
+                title: prediction.className,
+                subtitle: '',
+                class: 'noir'
+            };
+
+            document.getElementById('resultIcon').textContent = poubelleConfig.icon;
+            document.getElementById('resultTitle').textContent = poubelleConfig.title;
+            document.getElementById('resultConfidence').textContent = `${poubelleConfig.subtitle} • Confiance : ${confidence}%`;
+
+            result.className = 'result ' + poubelleConfig.class;
+            result.style.display = 'block';
+        }
+
+        // Charger le modèle au démarrage
+        loadModel();
+    </script>
+</body>
+</html>
